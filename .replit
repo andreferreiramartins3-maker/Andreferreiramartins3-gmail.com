@@ -34,3 +34,8 @@ externalPort = 3000
 [[ports]]
 localPort = 20484
 externalPort = 80
+
+[userenv]
+
+[userenv.shared]
+SESSION_SECRET = "+UNvU3GoyrBeAh4NT1mA/QZGw9Z9fNSzm83TS5bIk+GpZdyw/Bwb56gP/OeRswa8TA2i82wzcwdromMMVZrOHg=="
