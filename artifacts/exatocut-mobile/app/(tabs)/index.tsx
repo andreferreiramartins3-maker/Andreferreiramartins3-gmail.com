@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCalc } from "@/context/CalcContext";
-import { CalcRow, MODEL_NAMES } from "@/data/profileData";
+import { CalcRow, GOLD_MODEL_NAMES, MODEL_NAMES } from "@/data/profileData";
 import { useColors } from "@/hooks/useColors";
 
 function Stepper({
@@ -216,7 +216,7 @@ export default function CalcScreen() {
         <View style={s.section}>
           <Text style={s.label}>Modelo de esquadria</Text>
           <Pressable style={s.modelBtn} onPress={() => setPickerVisible(true)}>
-            <Text style={s.modelBtnText} numberOfLines={1}>{modelo}</Text>
+            <Text style={s.modelBtnText} numberOfLines={1}>{modelo.replace(/^Gold — /, "")}</Text>
             <Feather name="chevron-down" size={18} color={colors.mutedForeground} />
           </Pressable>
         </View>
@@ -286,14 +286,16 @@ export default function CalcScreen() {
             </Pressable>
           </View>
           <FlatList
-            data={MODEL_NAMES}
+            data={linha === "gold" ? GOLD_MODEL_NAMES : MODEL_NAMES}
             keyExtractor={(item) => item}
             renderItem={({ item }) => (
               <Pressable
                 style={[s.pickerItem, item === modelo && { backgroundColor: accent + "18" }]}
                 onPress={() => { setModelo(item); setPickerVisible(false); Haptics.selectionAsync(); }}
               >
-                <Text style={[s.pickerItemText, item === modelo && { color: accent, fontFamily: "Inter_600SemiBold" }]}>{item}</Text>
+                <Text style={[s.pickerItemText, item === modelo && { color: accent, fontFamily: "Inter_600SemiBold" }]}>
+                  {item.replace(/^Gold — /, "")}
+                </Text>
                 {item === modelo && <Feather name="check" size={18} color={accent} />}
               </Pressable>
             )}

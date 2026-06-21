@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { CalcRow, MODEL_NAMES, calcular } from "@/data/profileData";
+import { CalcRow, GOLD_MODEL_NAMES, MODEL_NAMES, calcular } from "@/data/profileData";
 
 const HIST_KEY = "ec360_mobile_hist_v1";
 
@@ -47,6 +47,14 @@ export function CalcProvider({ children }: { children: React.ReactNode }) {
   const [rows, setRows] = useState<CalcRow[]>([]);
   const [calcHasResult, setCalcHasResult] = useState(false);
   const [history, setHistory] = useState<HistItem[]>([]);
+
+  useEffect(() => {
+    const validModels = linha === "gold" ? GOLD_MODEL_NAMES : MODEL_NAMES;
+    if (!validModels.includes(modelo)) {
+      setModelo(validModels[0] ?? "");
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linha]);
 
   useEffect(() => {
     AsyncStorage.getItem(HIST_KEY).then((raw) => {
