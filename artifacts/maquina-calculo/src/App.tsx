@@ -384,6 +384,7 @@ function ClienteModal({ onClose, onLoad }: {
 }) {
   const [clientes, setClientes] = useState<ClienteDB[]>([]);
   const [projetos, setProjetos] = useState<ProjetoDB[]>([]);
+  const [projetoItens, setProjetoItens] = useState<Record<number, ProjetoItemDB[]>>({});
   const [selCliente, setSelCliente] = useState<ClienteDB | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -391,11 +392,25 @@ function ClienteModal({ onClose, onLoad }: {
   const [form, setForm] = useState({ nome: "", telefone: "", email: "", endereco: "", obs: "" });
   const [msg, setMsg] = useState("");
 
-  useEffect(() => {
+  const loadData = () => {
     setLoading(true);
     apiFetch<ClienteDB[]>("/clientes").then(setClientes).catch(() => setMsg("Erro ao carregar clientes.")).finally(() => setLoading(false));
     apiFetch<ProjetoDB[]>("/projetos").then(setProjetos).catch(() => {});
-  }, []);
+  };
+
+  useEffect(() => { loadData(); }, []);
+
+  // Quando um cliente é selecionado, busca os itens completos de cada projeto dele
+  useEffect(() => {
+    if (!selCliente) { setProjetoItens({}); return; }
+    const myProjs = projetos.filter(p => p.clienteId === selCliente.id);
+    myProjs.forEach(async (p) => {
+      try {
+        const full = await apiFetch<ProjetoDB & { itens: ProjetoItemDB[] }>(`/projetos/${p.id}`);
+        setProjetoItens(prev => ({ ...prev, [p.id]: full.itens || [] }));
+      } catch {}
+    });
+  }, [selCliente, projetos]);
 
   const filtered = clientes.filter(c =>
     !search || c.nome.toLowerCase().includes(search.toLowerCase()) || (c.telefone || "").includes(search)
@@ -515,31 +530,66 @@ function ClienteModal({ onClose, onLoad }: {
               <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
                 Projetos — {selCliente.nome}
               </h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 400, overflowY: "auto" }}>
-                {clienteProjetos.length === 0 && <p style={{ color: "#6a7a8a", fontSize: 12 }}>Nenhum projeto salvo.</p>}
-                {clienteProjetos.map(p => (
-                  <div key={p.id} style={{ background: "#0b0e12", border: "1px solid #232b36", borderRadius: 10, padding: "10px 12px" }}>
-                    <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>{p.titulo}</div>
-                    <div style={{ fontSize: 11, color: "#6a7a8a", marginBottom: 8 }}>
-                      {new Date(p.criadoEm).toLocaleDateString("pt-BR")} · {p.status}
-                    </div>
-                    {p.itens && p.itens.length > 0 && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 3, marginBottom: 8 }}>
-                        {p.itens.map((it, i) => (
-                          <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 11, color: "#9aa6b2" }}>
-                            <span>{it.tipo}</span>
-                            <div style={{ display: "flex", gap: 4 }}>
-                              <span>{fmt(it.largura)}×{fmt(it.altura)}</span>
-                              <button className="admin-btn" style={{ padding: "2px 7px", fontSize: 10 }} onClick={() => onLoad(it)}>
-                                <ChevronRight size={10} /> Carregar
-                              </button>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 420, overflowY: "auto" }}>
+                {clienteProjetos.length === 0 && (
+                  <p style={{ color: "#6a7a8a", fontSize: 12, textAlign: "center", padding: "20px 0" }}>
+                    Nenhum projeto salvo para este cliente.
+                  </p>
+                )}
+                {clienteProjetos.map(p => {
+                  const itens = projetoItens[p.id];
+                  const carregando = itens === undefined;
+                  return (
+                    <div key={p.id} style={{ background: "#0b0e12", border: "1px solid #232b36", borderRadius: 10, overflow: "hidden" }}>
+                      {/* Cabeçalho do projeto */}
+                      <div style={{ padding: "10px 12px", borderBottom: itens && itens.length > 0 ? "1px solid #1a2230" : "none" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 3 }}>{p.titulo}</div>
+                            <div style={{ fontSize: 11, color: "#6a7a8a" }}>
+                              {new Date(p.criadoEm).toLocaleDateString("pt-BR")} · <span style={{ color: p.status === "concluido" ? "#5fd47a" : "#1a7fd4" }}>{p.status}</span>
                             </div>
                           </div>
-                        ))}
+                          {carregando && <span style={{ fontSize: 10, color: "#6a7a8a" }}>carregando…</span>}
+                          {!carregando && itens.length === 0 && <span style={{ fontSize: 10, color: "#6a7a8a" }}>sem itens</span>}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                ))}
+
+                      {/* Itens do projeto — cada um abrível na calculadora */}
+                      {itens && itens.length > 0 && (
+                        <div style={{ display: "flex", flexDirection: "column" }}>
+                          {itens.map((it, i) => (
+                            <div key={it.id ?? i} style={{
+                              display: "flex", alignItems: "center", justifyContent: "space-between",
+                              padding: "8px 12px", gap: 8,
+                              borderBottom: i < itens.length - 1 ? "1px solid #141a22" : "none",
+                              background: i % 2 === 0 ? "transparent" : "#060810",
+                            }}>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 12, fontWeight: 600, color: "#c8d4e0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                  {it.tipo}
+                                </div>
+                                <div style={{ fontSize: 11, color: "#6a7a8a", marginTop: 2 }}>
+                                  <span style={{ color: "#1a7fd4", fontFamily: "monospace", fontSize: 10 }}>{it.linha}</span>
+                                  {" · "}L {fmt(it.largura)} × A {fmt(it.altura)} mm
+                                  {" · "}Qtd: <strong style={{ color: "#9aa6b2" }}>{it.qtd}</strong>
+                                </div>
+                                {it.obs && <div style={{ fontSize: 10, color: "#556070", marginTop: 2 }}>{it.obs}</div>}
+                              </div>
+                              <button
+                                className="btn"
+                                style={{ padding: "5px 10px", fontSize: 11, whiteSpace: "nowrap", flexShrink: 0 }}
+                                onClick={() => onLoad(it)}
+                              >
+                                <FolderOpen size={11} /> Abrir
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -954,7 +1004,63 @@ export default function App() {
 
   function restoreHist(it: HistItem) { setLinha(it.linha); setTipo(it.tipo); setLargura(it.L); setAltura(it.A); setQtd(it.qtd); setCliente(it.cliente); setObra(it.obra); }
 
-  function loadProjetoItem(it: ProjetoItemDB) { setLinha(it.linha as Linha); setTipo(it.tipo); setLargura(it.largura); setAltura(it.altura); setQtd(it.qtd); setShowClientes(false); }
+  function loadProjetoItem(it: ProjetoItemDB) {
+    const li = it.linha as Linha;
+    const tp = it.tipo;
+    const L  = it.largura;
+    const A  = it.altura;
+    const q  = it.qtd;
+
+    // Atualiza os campos do formulário
+    setLinha(li); setTipo(tp); setLargura(L); setAltura(A); setQtd(q);
+    setShowClientes(false);
+
+    // Calcula imediatamente com os valores do item (sem esperar re-render)
+    const modelRows = adminData.models[tp] || [];
+    const profiles  = adminData.profiles;
+    const barraMm   = adminData.config.barraMm;
+    let totPecas = 0, totMetros = 0, totBarras = 0, totSobra = 0, totPeso = 0, alertFlag = false;
+
+    const computed = modelRows.map(row => {
+      const medida     = computeMedida(row, L, A);
+      const kgm        = profiles[row.codigo]?.kgm ?? 0.5;
+      const totalComp  = medida * row.qtd * q;
+      const barras     = Math.ceil(totalComp / barraMm);
+      const sobra      = barras * barraMm - totalComp;
+      totPecas  += row.qtd * q;
+      totMetros += totalComp / 1000;
+      totBarras += barras;
+      totSobra  += sobra;
+      totPeso   += (totalComp / 1000) * kgm;
+      if (barras > 0 && sobra / barras < 150) alertFlag = true;
+      return { nome: row.nome, codigo: row.codigo, medida, qtd: row.qtd, kgm, totalComp, barras, sobra };
+    });
+
+    setRows(computed);
+    setKpis({ pecas: totPecas, metros: totMetros, barras: totBarras, sobraMedia: totBarras ? totSobra / totBarras : 0 });
+    setPeso(totPeso);
+    setAlerta(alertFlag);
+
+    // Acessórios
+    const folhas = folhasDoModelo(tp);
+    const fw = folhas > 0 ? L / folhas : L;
+    const perim = folhas > 0 ? 2 * (fw + A) * folhas : 2 * (L + A);
+    const escova = (perim * q * 2) / 1000;
+    const vL = Math.max(0, fw - 30), vA = Math.max(0, A - 60);
+    let vidroM2 = (vL * vA / 1e6) * Math.max(1, folhas > 0 ? Math.ceil(folhas / 2) : 1) * q;
+    if (chkPerda) vidroM2 *= 1.1;
+    setExp({
+      roldanas: folhas > 0 ? folhas * adminData.config.roldanasPorFolha * q : 0,
+      fechos: tp.includes("2 Folhas") ? q : 0,
+      escova, borracha: escova, parafusos: 12 * q, vidroM2, vL, vA,
+    });
+
+    // Adiciona ao histórico
+    const item: HistItem = { quando: Date.now(), linha: li, tipo: tp, L, A, qtd: q, cliente: it.obs ?? "", obra: "" };
+    setHist(prev => { const next = [item, ...prev].slice(0, 6); localStorage.setItem(HIST_KEY, JSON.stringify(next)); return next; });
+    setProjetoSalvoId(null);
+    setTab("corte");
+  }
 
   async function usarSobra(id: number) {
     await apiFetch(`/sobras/${id}/usar`, { method: "PUT" });
@@ -1408,25 +1514,112 @@ export default function App() {
 
             {/* ── LEVANTAMENTO ───────────────────────────────────────── */}
             {tab === "lev" && (
-              <div className="tbl-wrap">
-                <table>
-                  <thead><tr><th>Perfil</th><th>Código</th><th>Comprimento (m)</th><th>kg/m</th><th>Peso (kg)</th></tr></thead>
-                  <tbody>
-                    {rows.map((r, i) => {
-                      const metros = (r.medida * r.qtd * qtd) / 1000;
-                      return (
-                        <tr key={i}>
-                          <td>{r.nome}</td>
-                          <td><span className="code-tag">{r.codigo}</span></td>
-                          <td>{fmt2(metros)}</td>
-                          <td>{fmt3(r.kgm)}</td>
-                          <td>{fmt2(metros * r.kgm)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot><tr><td colSpan={4} style={{ textAlign: "right", paddingRight: 8 }}>Peso total</td><td style={{ fontWeight: 800, fontSize: 14 }}>{fmt2(pesoTotal)} kg</td></tr></tfoot>
-                </table>
+              <div>
+                {/* Cabeçalho do projeto carregado */}
+                {(cliente || obra) && (
+                  <div style={{ display: "flex", gap: 16, marginBottom: 14, padding: "10px 14px", background: "#0b0e12", borderRadius: 8, border: "1px solid #1a2230" }}>
+                    {cliente && <span style={{ fontSize: 12 }}><span style={{ color: "#6a7a8a" }}>Cliente:</span> <strong>{cliente}</strong></span>}
+                    {obra && <span style={{ fontSize: 12 }}><span style={{ color: "#6a7a8a" }}>Obra:</span> <strong>{obra}</strong></span>}
+                    <span style={{ fontSize: 12 }}><span style={{ color: "#6a7a8a" }}>Modelo:</span> <strong>{tipo}</strong></span>
+                    <span style={{ fontSize: 12 }}><span style={{ color: "#6a7a8a" }}>L×A:</span> <strong>{fmt(largura)}×{fmt(altura)} mm</strong></span>
+                    <span style={{ fontSize: 12 }}><span style={{ color: "#6a7a8a" }}>Qtd:</span> <strong>{qtd}</strong></span>
+                  </div>
+                )}
+
+                {/* Seção 1: Perfis de Alumínio */}
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase" as const, letterSpacing: ".07em", color: accent, marginBottom: 8 }}>
+                  Perfis de Alumínio
+                </div>
+                <div className="tbl-wrap" style={{ marginBottom: 20 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Perfil</th>
+                        <th>Código</th>
+                        <th>Medida (mm)</th>
+                        <th>Qtd/pç</th>
+                        <th>Qtd total</th>
+                        <th>Comprimento (m)</th>
+                        {chkBarra && <th>Barras {adminData.config.barraMm / 1000}m</th>}
+                        <th>kg/m</th>
+                        <th>Peso (kg)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r, i) => {
+                        const metros = r.totalComp / 1000;
+                        return (
+                          <tr key={i}>
+                            <td>{r.nome}</td>
+                            <td><span className="code-tag">{r.codigo}</span></td>
+                            <td>{r.medida.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</td>
+                            <td>{r.qtd}</td>
+                            <td style={{ fontWeight: 700 }}>{r.qtd * qtd}</td>
+                            <td>{fmt2(metros)}</td>
+                            {chkBarra && <td>{r.barras || <span className="muted">—</span>}</td>}
+                            <td>{fmt3(r.kgm)}</td>
+                            <td style={{ fontWeight: 700, color: accent }}>{fmt2(metros * r.kgm)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <td colSpan={chkBarra ? 8 : 7} style={{ textAlign: "right", paddingRight: 8, color: "#8090a0" }}>
+                          Peso total alumínio
+                        </td>
+                        <td style={{ fontWeight: 800, fontSize: 14, color: accent }}>{fmt2(pesoTotal)} kg</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                {/* Seção 2: Acessórios e Insumos */}
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase" as const, letterSpacing: ".07em", color: accent, marginBottom: 8 }}>
+                  Acessórios e Insumos
+                </div>
+                <div className="tbl-wrap" style={{ marginBottom: 16 }}>
+                  <table>
+                    <thead>
+                      <tr><th>Material</th><th>Especificação</th><th style={{ textAlign: "right" }}>Qtd</th><th>Un.</th></tr>
+                    </thead>
+                    <tbody>
+                      {([
+                        expData.roldanas > 0
+                          ? ["Roldana dupla c/ rolamento", `${adminData.config.roldanasPorFolha} por folha · ${folhasDoModelo(tipo)} folha(s)`, fmt(expData.roldanas), "un"]
+                          : null,
+                        expData.fechos > 0
+                          ? ["Fecho concha", "Modelo 2010 ou similar", fmt(expData.fechos), "un"]
+                          : null,
+                        ["Escova de vedação",     "Vedação perimetral ×2 lados",    fmt1(expData.escova),   "m"],
+                        ["Guarnição / borracha",  "Guarnição perimetral ×2 lados",  fmt1(expData.borracha), "m"],
+                        ["Parafuso auto-atarraxante", "4,2×13 mm ou similar",        fmt(expData.parafusos), "un"],
+                        expData.vidroM2 > 0
+                          ? ["Vidro",
+                              `Recorte ~${fmt(Math.round(expData.vL))}×${fmt(Math.round(expData.vA))} mm por folha${chkPerda ? " · +10% perda" : ""}`,
+                              fmt2(expData.vidroM2), "m²"]
+                          : null,
+                      ] as (string[] | null)[])
+                        .filter((r): r is string[] => r !== null)
+                        .map((r, i) => (
+                          <tr key={i}>
+                            <td style={{ fontWeight: 600 }}>{r[0]}</td>
+                            <td className="muted" style={{ fontSize: 11 }}>{r[1]}</td>
+                            <td style={{ textAlign: "right", fontWeight: 700, color: accent }}>{r[2]}</td>
+                            <td style={{ color: "#8090a0" }}>{r[3]}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Resumo final */}
+                <div className="kpi-grid" style={{ marginTop: 4 }}>
+                  <div className="kpi"><div className="kpi-lbl">Total peças</div><div className="kpi-val">{fmt(kpis.pecas)}</div></div>
+                  <div className="kpi"><div className="kpi-lbl">Total alumínio</div><div className="kpi-val">{fmt1(kpis.metros)} m</div></div>
+                  {chkBarra && <div className="kpi"><div className="kpi-lbl">Barras {adminData.config.barraMm / 1000}m</div><div className="kpi-val">{fmt(kpis.barras)}</div></div>}
+                  <div className="kpi"><div className="kpi-lbl">Peso alumínio</div><div className="kpi-val" style={{ color: accent }}>{fmt2(pesoTotal)} kg</div></div>
+                </div>
               </div>
             )}
 
