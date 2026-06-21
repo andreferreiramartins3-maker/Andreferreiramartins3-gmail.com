@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/mobile/"
+title = "ExatoCut 360 Mobile"
+version = "1.0.0"
+id = "artifacts/exatocut-mobile"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/mobile/" ]
+localPort = 25025
+
+[services.development]
+run = "pnpm --filter @workspace/exatocut-mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/exatocut-mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/exatocut-mobile", "run", "serve" ]
+
+[services.env]
+PORT = "25025"
+BASE_PATH = "/mobile/"

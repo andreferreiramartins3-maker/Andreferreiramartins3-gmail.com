@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "x5tibn-57frIzNlnPU2oR"
+uri = "file://artifacts/exatocut-mobile/assets/images/icon.png"
+type = "image"
+title = "generated_image"
